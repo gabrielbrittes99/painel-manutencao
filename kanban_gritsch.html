@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kanban Manutenção - Gritsch</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- SortableJS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        
+        /* Custom Scrollbar */
+        .kanban-col::-webkit-scrollbar {
+            width: 6px;
+        }
+        .kanban-col::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        .kanban-col::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .kanban-col::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .ghost-card {
+            background: #f8fafc;
+            border: 2px dashed #cbd5e1;
+            opacity: 0.5;
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            900: '#0c4a6e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-gray-50 h-screen flex flex-col overflow-hidden text-slate-800">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-gray-200 h-16 flex-none z-10">
+        <div class="h-full px-6 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="bg-brand-600 text-white p-2 rounded-lg">
+                    <i data-lucide="truck" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg leading-tight text-gray-900">Transportadora Gritsch</h1>
+                    <p class="text-xs text-gray-500 font-medium">Gestão de Manutenção de Frota (Casos Complexos)</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-4">
+                <!-- Search -->
+                <div class="relative hidden md:block">
+                    <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"></i>
+                    <input type="text" id="searchInput" placeholder="Buscar placa ou frota..." 
+                        class="pl-9 pr-4 py-1.5 bg-gray-100 border-transparent focus:bg-white focus:border-brand-500 focus:ring-0 rounded-md text-sm w-64 transition-all">
+                </div>
+
+                <!-- Add Button -->
+                <button onclick="openModal()" class="flex items-center gap-2 bg-brand-600 hover:bg-brand-700 text-white px-4 py-2 rounded-md transition-colors shadow-sm font-medium text-sm">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    Novo Veículo
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Stats Bar -->
+    <div class="bg-white border-b border-gray-200 py-3 px-6 flex items-center gap-6 text-sm overflow-x-auto">
+        <div class="flex items-center gap-2">
+            <span class="flex h-2 w-2 rounded-full bg-slate-400"></span>
+            <span class="text-gray-600">Total: <strong id="statTotal" class="text-gray-900">0</strong></span>
+        </div>
+        <div class="h-4 w-px bg-gray-200"></div>
+        <div class="flex items-center gap-2">
+            <span class="flex h-2 w-2 rounded-full bg-rose-500"></span>
+            <span class="text-gray-600">Peças (Crítico): <strong id="statCritical" class="text-gray-900">0</strong></span>
+        </div>
+        <div class="h-4 w-px bg-gray-200"></div>
+        <div class="flex items-center gap-2">
+            <span class="flex h-2 w-2 rounded-full bg-amber-500"></span>
+            <span class="text-gray-600">Em Manutenção: <strong id="statMaintenance" class="text-gray-900">0</strong></span>
+        </div>
+        <div class="flex-1"></div>
+        <div class="text-xs text-gray-400">
+            Última atualização: <span id="lastUpdate">Agora</span>
+        </div>
+    </div>
+
+    <!-- Kanban Board -->
+    <main class="flex-1 overflow-x-auto overflow-y-hidden p-6">
+        <div class="flex h-full gap-4 min-w-[max-content]">
+            
+            <!-- Column 1: Triagem -->
+            <div class="flex flex-col w-[280px] bg-gray-100/50 rounded-xl border border-gray-200 shadow-sm">
+                <div class="p-3 border-b border-gray-200 flex items-center justify-between bg-white rounded-t-xl">
+                    <div class="flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full bg-slate-500"></div>
+                        <h3 class="font-semibold text-gray-700 text-sm">Triagem / Entrada</h3>
+                    </div>
+                    <span class="col-count bg-gray-100 text-gray-600 text-xs px-2 py-0.5 rounded-full font-medium">0</span>
+                </div>
+                <div id="col-triagem" class="kanban-col flex-1 p-2 overflow-y-auto space-y-3" data-status="triagem">
+                    <!-- Cards will be injected here -->
+                </div>
+            </div>
+
+            <!-- Column 2: Em Diagnóstico -->
+            <div class="flex flex-col w-[280px] bg-blue-50/30 rounded-xl border border-blue-100 shadow-sm">
+                <div class="p-3 border-b border-blue-100 flex items-center justify-between bg-white rounded-t-xl">
+                    <div class="flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full bg-blue-500"></div>
+                        <h3 class="font-semibold text-gray-700 text-sm">Em Diagnóstico</h3>
+                    </div>
+                    <span class="col-count bg-blue-50 text-blue-700 text-xs px-2 py-0.5 rounded-full font-medium">0</span>
+                </div>
+                <div id="col-diagnostico" class="kanban-col flex-1 p-2 overflow-y-auto space-y-3" data-status="diagnostico"></div>
+            </div>
+
+            <!-- Column 3: Aguardando Peças -->
+            <div class="flex flex-col w-[280px] bg-rose-50/30 rounded-xl border border-rose-100 shadow-sm">
+                <div class="p-3 border-b border-rose-100 flex items-center justify-between bg-white rounded-t-xl">
+                    <div class="flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full bg-rose-500"></div>
+                        <h3 class="font-semibold text-gray-700 text-sm">Aguardando Peças</h3>
+                    </div>
+                    <span class="col-count bg-rose-50 text-rose-700 text-xs px-2 py-0.5 rounded-full font-medium">0</span>
+                </div>
+                <div id="col-pecas" class="kanban-col flex-1 p-2 overflow-y-auto space-y-3" data-status="pecas"></div>
+            </div>
+
+            <!-- Column 4: Manutenção -->
+            <div class="flex flex-col w-[280px] bg-amber-50/30 rounded-xl border border-amber-100 shadow-sm">
+                <div class="p-3 border-b border-amber-100 flex items-center justify-between bg-white rounded-t-xl">
+                    <div class="flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full bg-amber-500"></div>
+                        <h3 class="font-semibold text-gray-700 text-sm">Em Manutenção</h3>
+                    </div>
+                    <span class="col-count bg-amber-50 text-amber-700 text-xs px-2 py-0.5 rounded-full font-medium">0</span>
+                </div>
+                <div id="col-manutencao" class="kanban-col flex-1 p-2 overflow-y-auto space-y-3" data-status="manutencao"></div>
+            </div>
+
+            <!-- Column 5: Teste de Rodagem -->
+            <div class="flex flex-col w-[280px] bg-indigo-50/30 rounded-xl border border-indigo-100 shadow-sm">
+                <div class="p-3 border-b border-indigo-100 flex items-center justify-between bg-white rounded-t-xl">
+                    <div class="flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full bg-indigo-500"></div>
+                        <h3 class="font-semibold text-gray-700 text-sm">Teste de Rodagem</h3>
+                    </div>
+                    <span class="col-count bg-indigo-50 text-indigo-700 text-xs px-2 py-0.5 rounded-full font-medium">0</span>
+                </div>
+                <div id="col-testes" class="kanban-col flex-1 p-2 overflow-y-auto space-y-3" data-status="testes"></div>
+            </div>
+
+            <!-- Column 6: Liberado -->
+            <div class="flex flex-col w-[280px] bg-emerald-50/30 rounded-xl border border-emerald-100 shadow-sm">
+                <div class="p-3 border-b border-emerald-100 flex items-center justify-between bg-white rounded-t-xl">
+                    <div class="flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full bg-emerald-500"></div>
+                        <h3 class="font-semibold text-gray-700 text-sm">Liberado / Pronto</h3>
+                    </div>
+                    <span class="col-count bg-emerald-50 text-emerald-700 text-xs px-2 py-0.5 rounded-full font-medium">0</span>
+                </div>
+                <div id="col-liberado" class="kanban-col flex-1 p-2 overflow-y-auto space-y-3" data-status="liberado"></div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Modal Adicionar/Editar -->
+    <div id="vehicleModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all">
+            <div class="border-b border-gray-100 px-6 py-4 flex items-center justify-between bg-gray-50">
+                <h3 class="font-semibold text-lg text-gray-800" id="modalTitle">Novo Veículo</h3>
+                <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <form id="vehicleForm" onsubmit="handleFormSubmit(event)" class="p-6 space-y-4">
+                <input type="hidden" id="vehicleId">
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-700 mb-1">Placa</label>
+                        <input type="text" id="placa" required placeholder="ABC-1234" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 uppercase">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-700 mb-1">Nº Frota</label>
+                        <input type="text" id="frota" required placeholder="1050" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1">Problema / Serviço</label>
+                    <textarea id="problema" required rows="3" placeholder="Descreva o problema..." class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-700 mb-1">Data Entrada</label>
+                        <input type="date" id="dataEntrada" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-700 mb-1">Prioridade</label>
+                        <select id="prioridade" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="baixa">Baixa</option>
+                            <option value="media" selected>Média</option>
+                            <option value="alta">Alta</option>
+                            <option value="critica">Crítica (Veículo Parado)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="pt-4 flex items-center justify-end gap-3">
+                    <button type="button" onclick="deleteVehicle()" id="btnDelete" class="hidden text-red-600 hover:text-red-700 text-sm font-medium px-3 mr-auto">Excluir</button>
+                    <button type="button" onclick="closeModal()" class="text-gray-600 hover:text-gray-800 text-sm font-medium px-4 py-2">Cancelar</button>
+                    <button type="submit" class="bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-6 py-2 rounded-lg shadow-sm transition-colors">Salvar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // --- Estado Global ---
+        let vehicles = JSON.parse(localStorage.getItem('gritsch_kanban_vehicles')) || [];
+        
+        // Dados de Exemplo se estiver vazio
+        if (vehicles.length === 0) {
+            vehicles = [
+                { id: '1', placa: 'GRI-9080', frota: '1050', problema: 'Motor falhando na subida', dataEntrada: '2023-10-20', prioridade: 'alta', status: 'diagnostico' },
+                { id: '2', placa: 'ABC-1234', frota: '2030', problema: 'Troca de pastilha de freio', dataEntrada: '2023-10-25', prioridade: 'media', status: 'triagem' },
+                { id: '3', placa: 'XYZ-5678', frota: '4012', problema: 'Câmbio travado', dataEntrada: '2023-10-15', prioridade: 'critica', status: 'pecas' }
+            ];
+            saveData();
+        }
+
+        // --- Inicialização ---
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            renderKanban();
+            setupDragAndDrop();
+            updateStats();
+            
+            // Search Listener
+            document.getElementById('searchInput').addEventListener('input', (e) => {
+                const term = e.target.value.toLowerCase();
+                renderKanban(term);
+            });
+        });
+
+        // --- Funções Principais ---
+
+        function renderKanban(searchTerm = '') {
+            const columns = document.querySelectorAll('.kanban-col');
+            
+            // Limpar colunas
+            columns.forEach(col => col.innerHTML = '');
+
+            // Filtrar e Renderizar
+            vehicles.forEach(vehicle => {
+                if (searchTerm && !vehicle.placa.toLowerCase().includes(searchTerm) && !vehicle.frota.includes(searchTerm)) return;
+
+                const cardInfo = getCardVisuals(vehicle);
+                
+                const card = document.createElement('div');
+                card.className = "bg-white p-3 rounded-lg shadow-sm border border-gray-100 hover:shadow-md cursor-grab active:cursor-grabbing transition-all group relative";
+                card.setAttribute('data-id', vehicle.id);
+                card.onclick = () => openModal(vehicle.id);
+
+                card.innerHTML = `
+                    <div class="flex justify-between items-start mb-2">
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-gray-800 text-sm">${vehicle.placa}</span>
+                            <span class="text-xs font-mono bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded">${vehicle.frota}</span>
+                        </div>
+                        ${cardInfo.priorityBadge}
+                    </div>
+                    <p class="text-xs text-gray-600 line-clamp-2 mb-3 leading-relaxed">${vehicle.problema}</p>
+                    <div class="flex items-center justify-between pt-2 border-t border-gray-50">
+                        <div class="flex items-center text-xs ${cardInfo.daysColor} font-medium" title="Data de Entrada: ${formatDate(vehicle.dataEntrada)}">
+                            <i data-lucide="clock" class="w-3 h-3 mr-1"></i>
+                            ${cardInfo.daysText}
+                        </div>
+                        <div class="opacity-0 group-hover:opacity-100 transition-opacity">
+                             <i data-lucide="edit-2" class="w-3 h-3 text-gray-400"></i>
+                        </div>
+                    </div>
+                `;
+
+                // Adicionar à coluna correta
+                const col = document.getElementById(`col-${vehicle.status}`);
+                if (col) col.appendChild(card);
+            });
+
+            // Atualizar contadores
+            document.querySelectorAll('.col-count').forEach(counter => {
+                const colId = counter.parentElement.nextElementSibling.id;
+                const count = document.getElementById(colId).children.length;
+                counter.innerText = count;
+            });
+
+            lucide.createIcons();
+        }
+
+        function setupDragAndDrop() {
+            const columns = document.querySelectorAll('.kanban-col');
+            columns.forEach(col => {
+                new Sortable(col, {
+                    group: 'kanban',
+                    animation: 150,
+                    ghostClass: 'ghost-card',
+                    onEnd: function (evt) {
+                        const itemEl = evt.item;
+                        const newStatus = evt.to.getAttribute('data-status');
+                        const vehicleId = itemEl.getAttribute('data-id');
+                        
+                        updateVehicleStatus(vehicleId, newStatus);
+                    }
+                });
+            });
+        }
+
+        function updateVehicleStatus(id, newStatus) {
+            const vehicle = vehicles.find(v => v.id === id);
+            if (vehicle) {
+                vehicle.status = newStatus;
+                saveData();
+                updateStats();
+            }
+        }
+
+        // --- Helpers Visuais ---
+
+        function getCardVisuals(vehicle) {
+            const days = daysSince(vehicle.dataEntrada);
+            let daysText = days === 0 ? 'Hoje' : `${days}d parado`;
+            let daysColor = 'text-gray-400';
+            
+            if (days > 15) daysColor = 'text-rose-600';
+            else if (days > 7) daysColor = 'text-amber-600';
+
+            let priorityBadge = '';
+            if (vehicle.prioridade === 'critica' || vehicle.prioridade === 'alta') {
+                priorityBadge = `<span class="h-2 w-2 rounded-full bg-rose-500 animate-pulse" title="Alta Prioridade"></span>`;
+            }
+
+            return { daysText, daysColor, priorityBadge };
+        }
+
+        function daysSince(dateString) {
+            const date = new Date(dateString);
+            const today = new Date();
+            const diffTime = Math.abs(today - date);
+            return Math.ceil(diffTime / (1000 * 60 * 60 * 24)) - 1; 
+        }
+
+        function formatDate(dateString) {
+            return new Date(dateString).toLocaleDateString('pt-BR');
+        }
+
+        function updateStats() {
+            document.getElementById('statTotal').innerText = vehicles.length;
+            document.getElementById('statCritical').innerText = vehicles.filter(v => v.status === 'pecas').length;
+            document.getElementById('statMaintenance').innerText = vehicles.filter(v => v.status === 'manutencao').length;
+        }
+
+        // --- Persistência ---
+        function saveData() {
+            localStorage.setItem('gritsch_kanban_vehicles', JSON.stringify(vehicles));
+        }
+
+        // --- Modal Logic ---
+        function openModal(vehicleId = null) {
+            const form = document.getElementById('vehicleForm');
+            const modal = document.getElementById('vehicleModal');
+            const btnDelete = document.getElementById('btnDelete');
+            
+            form.reset();
+            
+            if (vehicleId) {
+                const vehicle = vehicles.find(v => v.id === vehicleId);
+                document.getElementById('vehicleId').value = vehicle.id;
+                document.getElementById('placa').value = vehicle.placa;
+                document.getElementById('frota').value = vehicle.frota;
+                document.getElementById('problema').value = vehicle.problema;
+                document.getElementById('dataEntrada').value = vehicle.dataEntrada;
+                document.getElementById('prioridade').value = vehicle.prioridade;
+                document.getElementById('modalTitle').innerText = 'Editar Veículo';
+                btnDelete.classList.remove('hidden');
+            } else {
+                document.getElementById('vehicleId').value = '';
+                document.getElementById('dataEntrada').valueAsDate = new Date();
+                document.getElementById('modalTitle').innerText = 'Novo Veículo';
+                btnDelete.classList.add('hidden');
+            }
+            
+            modal.classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('vehicleModal').classList.add('hidden');
+        }
+
+        function handleFormSubmit(e) {
+            e.preventDefault();
+            
+            const id = document.getElementById('vehicleId').value;
+            const data = {
+                id: id || Date.now().toString(),
+                placa: document.getElementById('placa').value.toUpperCase(),
+                frota: document.getElementById('frota').value,
+                problema: document.getElementById('problema').value,
+                dataEntrada: document.getElementById('dataEntrada').value,
+                prioridade: document.getElementById('prioridade').value,
+                status: id ? vehicles.find(v => v.id === id).status : 'triagem' // Mantém status se editando, ou 'triagem' se novo
+            };
+
+            if (id) {
+                const index = vehicles.findIndex(v => v.id === id);
+                vehicles[index] = data;
+            } else {
+                vehicles.unshift(data);
+            }
+
+            saveData();
+            renderKanban();
+            updateStats();
+            closeModal();
+        }
+
+        function deleteVehicle() {
+            const id = document.getElementById('vehicleId').value;
+            if (confirm('Tem certeza que deseja remover este veículo do quadro?')) {
+                vehicles = vehicles.filter(v => v.id !== id);
+                saveData();
+                renderKanban();
+                updateStats();
+                closeModal();
+            }
+        }
+
+        // Close modal on click outside
+        window.onclick = function(event) {
+            const modal = document.getElementById('vehicleModal');
+            if (event.target == modal) {
+                closeModal();
+            }
+        }
+    </script>
+</body>
+</html>
