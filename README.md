@@ -52,3 +52,4 @@ Este é o nosso quadro base focado em manutenção corretiva/acompanhamento. Ele
 - **Backend (Orçamentos)**: Python e Django framework, fornecendo as APIs JSON (`views.py`).
 - **Banco de Dados (Orçamentos)**: SQLite embutido (arquivo `db.sqlite3`).
 - **Bibliotecas Extras**: SortableJS (para o recurso de Arrastar e Soltar os cartões) e Lucide (Ícones).
+# painel-manutencao
