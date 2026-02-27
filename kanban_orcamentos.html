@@ -14,33 +14,39 @@
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
 
-        body {
-            font-family: 'Inter', sans-serif;
-        }
+        body { font-family: 'Inter', sans-serif; }
 
-        /* Custom Scrollbar */
-        .kanban-col::-webkit-scrollbar {
-            width: 6px;
-        }
-
-        .kanban-col::-webkit-scrollbar-track {
-            background: #f1f5f9;
-        }
-
-        .kanban-col::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 4px;
-        }
-
-        .kanban-col::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
-        }
+        .kanban-col::-webkit-scrollbar { width: 6px; }
+        .kanban-col::-webkit-scrollbar-track { background: #f1f5f9; }
+        .kanban-col::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .kanban-col::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
         .ghost-card {
             background: #f8fafc;
             border: 2px dashed #cbd5e1;
-            opacity: 0.5;
+            opacity: 0.4;
         }
+
+        .card-dragging {
+            transform: rotate(1.5deg);
+            box-shadow: 0 20px 40px -10px rgba(0,0,0,0.2);
+        }
+
+        /* Toast animations */
+        @keyframes slideIn {
+            from { transform: translateX(110%); opacity: 0; }
+            to   { transform: translateX(0);    opacity: 1; }
+        }
+        @keyframes slideOut {
+            from { transform: translateX(0);    opacity: 1; }
+            to   { transform: translateX(110%); opacity: 0; }
+        }
+        .toast-in  { animation: slideIn 0.3s ease forwards; }
+        .toast-out { animation: slideOut 0.3s ease forwards; }
+
+        /* Spin animation */
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .spin { animation: spin 0.8s linear infinite; }
     </style>
     <script>
         tailwind.config = {
@@ -48,10 +54,11 @@
                 extend: {
                     colors: {
                         brand: {
-                            50: '#f0f9ff',
+                            50:  '#f0f9ff',
                             100: '#e0f2fe',
                             500: '#0ea5e9',
                             600: '#0284c7',
+                            700: '#0369a1',
                             900: '#0c4a6e',
                         }
                     }
@@ -63,30 +70,41 @@
 
 <body class="bg-gray-50 h-screen flex flex-col overflow-hidden text-slate-800">
 
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed top-4 right-4 z-[200] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="hidden fixed inset-0 bg-white/70 backdrop-blur-[2px] z-[150] flex items-center justify-center">
+        <div class="flex items-center gap-3 bg-white shadow-xl rounded-2xl px-6 py-4 border border-gray-100">
+            <div class="spin w-5 h-5 border-[3px] border-brand-600 border-t-transparent rounded-full"></div>
+            <span class="text-sm font-semibold text-gray-700">Carregando...</span>
+        </div>
+    </div>
+
     <!-- Header -->
-    <header class="bg-white border-b border-gray-200 h-16 flex-none z-10">
+    <header class="bg-white border-b border-gray-200 h-16 flex-none z-10 shadow-sm">
         <div class="h-full px-6 flex items-center justify-between">
             <div class="flex items-center gap-3">
-                <div class="bg-emerald-600 text-white p-2 rounded-lg">
-                    <i data-lucide="dollar-sign" class="w-6 h-6"></i>
+                <div class="bg-emerald-600 text-white p-2 rounded-lg shadow-sm">
+                    <i data-lucide="dollar-sign" class="w-5 h-5"></i>
                 </div>
                 <div>
-                    <h1 class="font-bold text-lg leading-tight text-gray-900">Transportadora Gritsch</h1>
-                    <p class="text-xs text-gray-500 font-medium">Gestão Financeira de Manutenções (Orçamentos)</p>
+                    <h1 class="font-bold text-base leading-tight text-gray-900">Transportadora Gritsch</h1>
+                    <p class="text-[11px] text-gray-500 font-medium tracking-wide uppercase">Gestão de Orçamentos</p>
                 </div>
             </div>
 
-            <div class="flex items-center gap-4">
+            <div class="flex items-center gap-3">
                 <!-- Search -->
                 <div class="relative hidden md:block">
                     <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"></i>
-                    <input type="text" id="searchInput" placeholder="Buscar placa, modelo ou fornecedor..."
-                        class="pl-9 pr-4 py-1.5 bg-gray-100 border-transparent focus:bg-white focus:border-brand-500 focus:ring-0 rounded-md text-sm w-72 transition-all">
+                    <input type="text" id="searchInput" placeholder="Buscar placa, modelo, fornecedor..."
+                        class="pl-9 pr-4 py-2 bg-gray-100 border border-transparent focus:bg-white focus:border-brand-400 focus:ring-2 focus:ring-brand-100 rounded-lg text-sm w-72 transition-all outline-none">
                 </div>
 
                 <!-- Add Button -->
                 <button onclick="openModal()"
-                    class="flex items-center gap-2 bg-brand-600 hover:bg-brand-700 text-white px-4 py-2 rounded-md transition-colors shadow-sm font-medium text-sm">
+                    class="flex items-center gap-2 bg-brand-600 hover:bg-brand-700 active:scale-95 text-white px-4 py-2 rounded-lg transition-all shadow-sm font-semibold text-sm">
                     <i data-lucide="plus" class="w-4 h-4"></i>
                     Novo Orçamento
                 </button>
@@ -95,99 +113,88 @@
     </header>
 
     <!-- Stats Bar -->
-    <div class="bg-white border-b border-gray-200 py-3 px-6 flex items-center gap-6 text-sm overflow-x-auto">
-        <div class="flex items-center gap-2">
+    <div class="bg-white border-b border-gray-200 py-2.5 px-6 flex items-center gap-5 text-sm overflow-x-auto flex-none">
+        <div class="flex items-center gap-2 shrink-0">
             <span class="flex h-2 w-2 rounded-full bg-slate-400"></span>
-            <span class="text-gray-600">Total de Registros: <strong id="statTotal"
-                    class="text-gray-900">0</strong></span>
+            <span class="text-gray-500 text-xs">Registros: <strong id="statTotal" class="text-gray-900">0</strong></span>
         </div>
-        <div class="h-4 w-px bg-gray-200"></div>
-        <div class="flex items-center gap-2">
+        <div class="h-4 w-px bg-gray-200 shrink-0"></div>
+        <div class="flex items-center gap-2 shrink-0">
             <span class="flex h-2 w-2 rounded-full bg-purple-500"></span>
-            <span class="text-gray-600">Na Oficina: <strong id="statCritical" class="text-gray-900">0</strong></span>
+            <span class="text-gray-500 text-xs">Na Oficina: <strong id="statCritical" class="text-gray-900">0</strong></span>
         </div>
-        <div class="h-4 w-px bg-gray-200"></div>
-        <div class="flex items-center gap-2">
+        <div class="h-4 w-px bg-gray-200 shrink-0"></div>
+        <div class="flex items-center gap-2 shrink-0">
             <span class="flex h-2 w-2 rounded-full bg-emerald-500"></span>
-            <span class="text-gray-600">Economia Total: <strong id="statEconomy"
-                    class="text-emerald-700 font-semibold">R$ 0,00</strong></span>
+            <span class="text-gray-500 text-xs">Economia Total: <strong id="statEconomy" class="text-emerald-700 font-semibold">R$ 0,00</strong></span>
         </div>
         <div class="flex-1"></div>
-        <div class="text-xs text-gray-400">
-            Última atualização: <span id="lastUpdate">Agora</span>
+        <div class="text-[11px] text-gray-400 shrink-0">
+            Atualizado: <span id="lastUpdate">-</span>
         </div>
     </div>
 
     <!-- Kanban Board -->
-    <main class="flex-1 overflow-x-auto overflow-y-hidden p-6">
+    <main class="flex-1 overflow-x-auto overflow-y-hidden p-5">
         <div class="flex h-full gap-4 min-w-[max-content]">
 
             <!-- Column 1: Oficina -->
-            <div class="flex flex-col w-[320px] bg-purple-50/30 rounded-xl border border-purple-100 shadow-sm">
-                <div class="p-3 border-b border-purple-100 flex items-center justify-between bg-white rounded-t-xl">
+            <div class="flex flex-col w-[300px] bg-purple-50/40 rounded-2xl border border-purple-100 shadow-sm">
+                <div class="px-4 py-3 border-b border-purple-100 flex items-center justify-between bg-white rounded-t-2xl">
                     <div class="flex items-center gap-2">
-                        <div class="w-3 h-3 rounded-full bg-purple-500"></div>
+                        <div class="w-2.5 h-2.5 rounded-full bg-purple-500"></div>
                         <h3 class="font-semibold text-gray-700 text-sm">Oficina</h3>
                     </div>
-                    <span
-                        class="col-count bg-purple-50 text-purple-700 text-xs px-2 py-0.5 rounded-full font-medium">0</span>
+                    <span class="col-count bg-purple-100 text-purple-700 text-xs px-2 py-0.5 rounded-full font-bold">0</span>
                 </div>
-                <div id="col-oficina" class="kanban-col flex-1 p-2 overflow-y-auto space-y-3" data-status="oficina">
-                    <!-- Cards will be injected here -->
-                </div>
+                <div id="col-oficina" class="kanban-col flex-1 p-2.5 overflow-y-auto space-y-2.5" data-status="oficina"></div>
             </div>
 
-            <!-- Column 2: Pendente / Aguardando -->
-            <div class="flex flex-col w-[320px] bg-amber-50/30 rounded-xl border border-amber-100 shadow-sm">
-                <div class="p-3 border-b border-amber-100 flex items-center justify-between bg-white rounded-t-xl">
+            <!-- Column 2: Pendente -->
+            <div class="flex flex-col w-[300px] bg-amber-50/40 rounded-2xl border border-amber-100 shadow-sm">
+                <div class="px-4 py-3 border-b border-amber-100 flex items-center justify-between bg-white rounded-t-2xl">
                     <div class="flex items-center gap-2">
-                        <div class="w-3 h-3 rounded-full bg-amber-500"></div>
+                        <div class="w-2.5 h-2.5 rounded-full bg-amber-500"></div>
                         <h3 class="font-semibold text-gray-700 text-sm">Pendente / Aguardando</h3>
                     </div>
-                    <span
-                        class="col-count bg-amber-50 text-amber-700 text-xs px-2 py-0.5 rounded-full font-medium">0</span>
+                    <span class="col-count bg-amber-100 text-amber-700 text-xs px-2 py-0.5 rounded-full font-bold">0</span>
                 </div>
-                <div id="col-pendente" class="kanban-col flex-1 p-2 overflow-y-auto space-y-3" data-status="pendente">
-                </div>
+                <div id="col-pendente" class="kanban-col flex-1 p-2.5 overflow-y-auto space-y-2.5" data-status="pendente"></div>
             </div>
 
             <!-- Column 3: Em Andamento -->
-            <div class="flex flex-col w-[320px] bg-blue-50/30 rounded-xl border border-blue-100 shadow-sm">
-                <div class="p-3 border-b border-blue-100 flex items-center justify-between bg-white rounded-t-xl">
+            <div class="flex flex-col w-[300px] bg-blue-50/40 rounded-2xl border border-blue-100 shadow-sm">
+                <div class="px-4 py-3 border-b border-blue-100 flex items-center justify-between bg-white rounded-t-2xl">
                     <div class="flex items-center gap-2">
-                        <div class="w-3 h-3 rounded-full bg-blue-500"></div>
+                        <div class="w-2.5 h-2.5 rounded-full bg-blue-500"></div>
                         <h3 class="font-semibold text-gray-700 text-sm">Em Andamento</h3>
                     </div>
-                    <span
-                        class="col-count bg-blue-50 text-blue-700 text-xs px-2 py-0.5 rounded-full font-medium">0</span>
+                    <span class="col-count bg-blue-100 text-blue-700 text-xs px-2 py-0.5 rounded-full font-bold">0</span>
                 </div>
-                <div id="col-andamento" class="kanban-col flex-1 p-2 overflow-y-auto space-y-3" data-status="andamento">
-                </div>
+                <div id="col-andamento" class="kanban-col flex-1 p-2.5 overflow-y-auto space-y-2.5" data-status="andamento"></div>
             </div>
 
             <!-- Column 4: Finalizado -->
-            <div class="flex flex-col w-[320px] bg-emerald-50/30 rounded-xl border border-emerald-100 shadow-sm">
-                <div class="p-3 border-b border-emerald-100 flex items-center justify-between bg-white rounded-t-xl">
+            <div class="flex flex-col w-[300px] bg-emerald-50/40 rounded-2xl border border-emerald-100 shadow-sm">
+                <div class="px-4 py-3 border-b border-emerald-100 flex items-center justify-between bg-white rounded-t-2xl">
                     <div class="flex items-center gap-2">
-                        <div class="w-3 h-3 rounded-full bg-emerald-500"></div>
+                        <div class="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
                         <h3 class="font-semibold text-gray-700 text-sm">Finalizado</h3>
                     </div>
-                    <span
-                        class="col-count bg-emerald-50 text-emerald-700 text-xs px-2 py-0.5 rounded-full font-medium">0</span>
+                    <span class="col-count bg-emerald-100 text-emerald-700 text-xs px-2 py-0.5 rounded-full font-bold">0</span>
                 </div>
-                <div id="col-finalizado" class="kanban-col flex-1 p-2 overflow-y-auto space-y-3"
-                    data-status="finalizado"></div>
+                <div id="col-finalizado" class="kanban-col flex-1 p-2.5 overflow-y-auto space-y-2.5" data-status="finalizado"></div>
             </div>
 
         </div>
     </main>
 
     <!-- Modal Adicionar/Editar -->
-    <div id="vehicleModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden transform transition-all">
-            <div class="border-b border-gray-100 px-6 py-4 flex items-center justify-between bg-gray-50">
-                <h3 class="font-semibold text-lg text-gray-800" id="modalTitle">Novo Orçamento</h3>
-                <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 transition-colors">
+    <div id="vehicleModal" class="hidden fixed inset-0 bg-black/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden transform transition-all">
+            <div class="border-b border-gray-100 px-6 py-4 flex items-center justify-between bg-gray-50/80">
+                <h3 class="font-bold text-base text-gray-800" id="modalTitle">Novo Orçamento</h3>
+                <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 transition-colors hover:bg-gray-100 p-1 rounded-lg">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
@@ -195,60 +202,99 @@
             <form id="vehicleForm" onsubmit="handleFormSubmit(event)" class="p-6 space-y-4">
                 <input type="hidden" id="vehicleId">
 
-                <div class="grid grid-cols-4 gap-4">
+                <div class="grid grid-cols-4 gap-3">
                     <div class="col-span-1">
-                        <label class="block text-xs font-medium text-gray-700 mb-1">Placa</label>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1.5">Placa</label>
                         <input type="text" id="placa" required placeholder="SDT8I68"
-                            class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 uppercase">
+                            class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400 uppercase font-mono tracking-widest">
                     </div>
                     <div class="col-span-2">
-                        <label class="block text-xs font-medium text-gray-700 mb-1">Modelo do Veículo</label>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1.5">Modelo do Veículo</label>
                         <input type="text" id="modelo" required placeholder="STRADA"
-                            class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 uppercase">
+                            class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400 uppercase">
                     </div>
                     <div class="col-span-1">
-                        <label class="block text-xs font-medium text-gray-700 mb-1">Filial</label>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1.5">Filial</label>
                         <input type="text" id="filial" required placeholder="BLN"
-                            class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 uppercase">
+                            class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400 uppercase">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1.5">Fornecedor</label>
+                        <input type="text" id="fornecedor" placeholder="Nome da Oficina ou Loja"
+                            class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1.5">Status</label>
+                        <select id="statusSelect"
+                            class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400 bg-white">
+                            <option value="oficina">Oficina</option>
+                            <option value="pendente" selected>Pendente / Aguardando</option>
+                            <option value="andamento">Em Andamento</option>
+                            <option value="finalizado">Finalizado</option>
+                        </select>
                     </div>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-medium text-gray-700 mb-1">Fornecedor</label>
-                    <input type="text" id="fornecedor" placeholder="Nome da Oficina ou Loja"
-                        class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
-                </div>
-
-                <div>
-                    <label class="block text-xs font-medium text-gray-700 mb-1">Peças / Serviço</label>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1.5">Peças / Serviço</label>
                     <textarea id="servico" required rows="3" placeholder="Ex: DISCO DE FREIO E PASTILHA FREIO"
-                        class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 uppercase"></textarea>
+                        class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400 uppercase resize-none"></textarea>
                 </div>
 
-                <div class="grid grid-cols-2 gap-4 bg-gray-50 p-4 rounded-lg border border-gray-100">
+                <div class="grid grid-cols-2 gap-3 bg-gray-50 p-4 rounded-xl border border-gray-100">
                     <div>
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Orçamento Original (R$)</label>
-                        <input type="number" step="0.01" id="orcamentoOriginal" placeholder="0.00"
-                            class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        <label class="block text-xs font-bold text-gray-700 mb-1.5">Orçamento Original (R$)</label>
+                        <input type="number" step="0.01" min="0" id="orcamentoOriginal" placeholder="0,00"
+                            class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Orçamento Final / Fechado (R$)</label>
-                        <input type="number" step="0.01" id="orcamentoFinal" placeholder="0.00"
-                            class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-blue-50/50">
+                        <label class="block text-xs font-bold text-blue-700 mb-1.5">Orçamento Final / Fechado (R$)</label>
+                        <input type="number" step="0.01" min="0" id="orcamentoFinal" placeholder="0,00"
+                            class="w-full px-3 py-2 border border-blue-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-300 focus:border-blue-400 bg-blue-50/50">
                     </div>
                 </div>
 
-                <div class="pt-4 flex items-center justify-end gap-3">
-                    <button type="button" onclick="deleteVehicle()" id="btnDelete"
-                        class="hidden text-red-600 hover:text-red-700 text-sm font-medium px-3 mr-auto">Excluir
-                        Registro</button>
+                <div class="pt-2 flex items-center justify-end gap-3 border-t border-gray-100">
+                    <button type="button" onclick="confirmDelete()" id="btnDelete"
+                        class="hidden items-center gap-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 text-sm font-medium px-3 py-1.5 rounded-lg transition-colors mr-auto">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        Excluir
+                    </button>
                     <button type="button" onclick="closeModal()"
-                        class="text-gray-600 hover:text-gray-800 text-sm font-medium px-4 py-2">Cancelar</button>
-                    <button type="submit"
-                        class="bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-6 py-2 rounded-lg shadow-sm transition-colors">Salvar
-                        Orçamento</button>
+                        class="text-gray-500 hover:text-gray-700 text-sm font-medium px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors">
+                        Cancelar
+                    </button>
+                    <button type="submit" id="btnSubmit"
+                        class="flex items-center gap-2 bg-brand-600 hover:bg-brand-700 active:scale-95 text-white text-sm font-semibold px-6 py-2 rounded-lg shadow-sm transition-all">
+                        <i data-lucide="save" class="w-4 h-4" id="btnSubmitIcon"></i>
+                        <span id="btnSubmitText">Salvar</span>
+                    </button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Confirm Delete Modal -->
+    <div id="confirmModal" class="hidden fixed inset-0 bg-black/40 backdrop-blur-[2px] z-[60] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center">
+            <div class="bg-red-100 w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="trash-2" class="w-6 h-6 text-red-600"></i>
+            </div>
+            <h3 class="font-bold text-gray-900 text-base mb-1">Excluir Orçamento?</h3>
+            <p class="text-sm text-gray-500 mb-5">Esta ação não pode ser desfeita.</p>
+            <div class="flex gap-3">
+                <button onclick="closeConfirmModal()"
+                    class="flex-1 py-2 px-4 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-lg transition-colors border border-gray-200">
+                    Cancelar
+                </button>
+                <button onclick="deleteVehicle()"
+                    class="flex-1 py-2 px-4 text-sm font-bold text-white bg-red-600 hover:bg-red-700 active:scale-95 rounded-lg transition-all shadow-sm">
+                    Excluir
+                </button>
+            </div>
         </div>
     </div>
 
@@ -256,146 +302,194 @@
         // --- Estado Global ---
         let orcamentos = [];
 
-        // --- Fetch API: Busca inicial ---
+        // --- Toast System ---
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const styles = {
+                success: { bg: 'bg-emerald-50 border-emerald-200', text: 'text-emerald-800', icon: 'check-circle' },
+                error:   { bg: 'bg-rose-50 border-rose-200',     text: 'text-rose-800',     icon: 'alert-circle'  },
+                info:    { bg: 'bg-blue-50 border-blue-200',      text: 'text-blue-800',     icon: 'info'           },
+            };
+            const s = styles[type] || styles.info;
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-lg text-sm font-medium ${s.bg} ${s.text} toast-in`;
+            toast.innerHTML = `<i data-lucide="${s.icon}" class="w-4 h-4 flex-none"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            lucide.createIcons({ nodes: [toast] });
+            setTimeout(() => {
+                toast.classList.replace('toast-in', 'toast-out');
+                setTimeout(() => toast.remove(), 320);
+            }, 3500);
+        }
+
+        // --- Loading ---
+        function setLoading(show) {
+            document.getElementById('loadingOverlay').classList.toggle('hidden', !show);
+        }
+
+        // --- Fetch API ---
         async function fetchOrcamentos() {
+            setLoading(true);
             try {
                 const response = await fetch('/api/orcamentos/');
-                if (response.ok) {
-                    orcamentos = await response.json();
-                    renderKanban();
-                    updateStats();
-                }
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                orcamentos = await response.json();
+                renderKanban();
+                updateStats();
+                document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
             } catch (error) {
-                console.error("Erro ao carregar orçamentos", error);
+                console.error("Erro ao carregar orçamentos:", error);
+                showToast('Erro ao carregar orçamentos. Verifique a conexão.', 'error');
+            } finally {
+                setLoading(false);
             }
         }
 
         // --- Inicialização ---
         document.addEventListener('DOMContentLoaded', () => {
             lucide.createIcons();
-            fetchOrcamentos(); // Busca do backend na inicialização
+            fetchOrcamentos();
             setupDragAndDrop();
 
-            // Search Listener
             document.getElementById('searchInput').addEventListener('input', (e) => {
-                const term = e.target.value.toLowerCase();
-                renderKanban(term);
+                renderKanban(e.target.value.toLowerCase());
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    closeModal();
+                    closeConfirmModal();
+                }
             });
         });
 
-        // --- Funções Principais ---
-
+        // --- Utilitários ---
         function formatCurrency(value) {
             if (value === null || value === undefined || value === '') return 'R$ 0,00';
             return Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
         }
 
+        function formatDate(iso) {
+            if (!iso) return '';
+            return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
+        }
+
+        // --- Render Kanban ---
         function renderKanban(searchTerm = '') {
-            const columns = document.querySelectorAll('.kanban-col');
+            const colIds = ['col-oficina', 'col-pendente', 'col-andamento', 'col-finalizado'];
+            colIds.forEach(id => { document.getElementById(id).innerHTML = ''; });
 
-            // Limpar colunas
-            columns.forEach(col => col.innerHTML = '');
+            const filtered = orcamentos.filter(item => {
+                if (!searchTerm) return true;
+                return `${item.placa} ${item.modelo} ${item.fornecedor} ${item.servico}`.toLowerCase().includes(searchTerm);
+            });
 
-            // Filtrar e Renderizar
-            orcamentos.forEach(item => {
-                const searchString = `${item.placa} ${item.modelo} ${item.fornecedor} ${item.servico}`.toLowerCase();
-                if (searchTerm && !searchString.includes(searchTerm)) return;
-
+            filtered.forEach(item => {
                 const original = parseFloat(item.valor_original) || 0;
-                const final = parseFloat(item.valor_final) || 0;
+                const final    = parseFloat(item.valor_final)    || 0;
+                const economia = original - final;
 
-                // Economia: Se final for maior q original (excedeu orçamento), economia é negativa.
-                // Na tabela do usuário, Economia = Original - Final
-                let economia = original - final;
-
-                // Cores de economia
-                let economyColorClass = 'text-gray-500';
+                let economyColorClass = 'text-gray-400';
                 let economyIcon = '';
 
-                if (final > 0) { // Só mostra economia se houver valor final
+                if (final > 0) {
                     if (economia > 0) {
                         economyColorClass = 'text-emerald-600 font-bold bg-emerald-50 px-2 py-0.5 rounded-md';
-                        economyIcon = '<i data-lucide="trending-down" class="w-3 h-3 text-emerald-600"></i>';
+                        economyIcon = '<i data-lucide="trending-down" class="w-3 h-3 text-emerald-500"></i>';
                     } else if (economia < 0) {
                         economyColorClass = 'text-rose-600 font-bold bg-rose-50 px-2 py-0.5 rounded-md';
-                        economyIcon = '<i data-lucide="trending-up" class="w-3 h-3 text-rose-600"></i>';
+                        economyIcon = '<i data-lucide="trending-up" class="w-3 h-3 text-rose-500"></i>';
                     } else {
                         economyColorClass = 'text-gray-600 font-bold bg-gray-100 px-2 py-0.5 rounded-md';
-                        economyIcon = '<i data-lucide="minus" class="w-3 h-3 text-gray-500"></i>';
+                        economyIcon = '<i data-lucide="minus" class="w-3 h-3 text-gray-400"></i>';
                     }
                 }
 
                 const card = document.createElement('div');
-                card.className = "bg-white p-4 rounded-xl shadow-sm border border-gray-100 hover:shadow-md hover:border-brand-200 cursor-grab active:cursor-grabbing transition-all group relative";
+                card.className = "bg-white p-4 rounded-xl shadow-sm border border-gray-100 hover:shadow-md hover:border-brand-200 cursor-grab active:cursor-grabbing transition-all group relative select-none";
                 card.setAttribute('data-id', item.id);
                 card.onclick = () => openModal(item.id);
 
                 card.innerHTML = `
-                    <div class="flex justify-between items-start mb-2">
-                        <div>
-                            <span class="font-bold text-gray-900 text-sm tracking-tight">${item.placa}</span>
-                            <span class="text-xs text-gray-500 ml-1 uppercase">${item.modelo}</span>
+                    <div class="flex justify-between items-start mb-2.5">
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-gray-900 text-sm tracking-tight font-mono">${item.placa}</span>
+                            <span class="text-[11px] text-gray-500 uppercase font-medium">${item.modelo}</span>
                         </div>
-                        <span class="text-[10px] font-bold bg-gray-100 border border-gray-200 text-gray-600 px-1.5 py-0.5 rounded uppercase">${item.filial}</span>
+                        <span class="text-[10px] font-bold bg-gray-100 border border-gray-200 text-gray-600 px-1.5 py-0.5 rounded-md uppercase tracking-wider">${item.filial}</span>
                     </div>
 
-                    ${item.fornecedor ? `<div class="text-xs text-brand-700 font-medium mb-2 flex items-center gap-1"><i data-lucide="store" class="w-3 h-3"></i> ${item.fornecedor}</div>` : ''}
-                    
-                    <p class="text-xs text-gray-700 line-clamp-3 mb-4 leading-relaxed bg-gray-50 p-2 rounded border border-gray-100 uppercase">${item.servico}</p>
-                    
+                    ${item.fornecedor ? `<div class="text-xs text-brand-700 font-semibold mb-2.5 flex items-center gap-1.5"><i data-lucide="store" class="w-3 h-3"></i>${item.fornecedor}</div>` : ''}
+
+                    <p class="text-[11px] text-gray-600 line-clamp-3 mb-3 leading-relaxed bg-gray-50 px-2.5 py-2 rounded-lg border border-gray-100 uppercase">${item.servico}</p>
+
                     <div class="space-y-1.5 border-t border-gray-100 pt-3">
                         <div class="flex justify-between items-center text-xs">
-                            <span class="text-gray-500">Orçamento:</span>
-                            <span class="font-medium text-gray-700">${formatCurrency(original)}</span>
+                            <span class="text-gray-400">Orçamento</span>
+                            <span class="font-semibold text-gray-700">${formatCurrency(original)}</span>
                         </div>
                         <div class="flex justify-between items-center text-xs">
-                            <span class="text-gray-500">Finalizado:</span>
-                            <span class="font-bold text-gray-900">${final > 0 ? formatCurrency(final) : '<span class="text-gray-400 font-normal italic">Pendente</span>'}</span>
+                            <span class="text-gray-400">Fechado</span>
+                            <span class="font-bold text-gray-900">${final > 0 ? formatCurrency(final) : '<span class="text-gray-300 font-normal italic text-[11px]">Pendente</span>'}</span>
                         </div>
-                        
+
                         ${final > 0 ? `
-                        <div class="flex justify-between items-center text-xs pt-1 mt-1 border-t border-dashed border-gray-200">
-                            <span class="text-gray-600 font-medium">Economia:</span>
+                        <div class="flex justify-between items-center text-xs pt-1.5 mt-0.5 border-t border-dashed border-gray-200">
+                            <span class="text-gray-500 font-medium">Economia</span>
                             <span class="flex items-center gap-1 ${economyColorClass}">
                                 ${economyIcon}
                                 ${formatCurrency(Math.abs(economia))}
                             </span>
-                        </div>
-                        ` : ''}
+                        </div>` : ''}
                     </div>
 
-                    <div class="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity bg-white/90 p-1 rounded-md shadow-sm border border-gray-100">
-                         <i data-lucide="edit-2" class="w-3.5 h-3.5 text-brand-600"></i>
+                    <div class="flex justify-between items-center mt-3 pt-2 border-t border-gray-50">
+                        <span class="text-[10px] text-gray-300">${formatDate(item.data_criacao)}</span>
+                        <span class="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 text-[10px] text-brand-500 font-medium">
+                            <i data-lucide="edit-2" class="w-3 h-3"></i> Editar
+                        </span>
                     </div>
                 `;
 
-                // Adicionar à coluna correta
                 const col = document.getElementById(`col-${item.status}`);
                 if (col) col.appendChild(card);
             });
 
-            // Atualizar contadores
-            document.querySelectorAll('.col-count').forEach(counter => {
-                const colId = counter.parentElement.nextElementSibling.id;
-                const count = document.getElementById(colId).children.length;
-                counter.innerText = count;
+            // Contadores e empty states
+            colIds.forEach(id => {
+                const col = document.getElementById(id);
+                const count = col.children.length;
+
+                if (count === 0) {
+                    col.innerHTML = `
+                        <div class="flex flex-col items-center justify-center py-10 text-gray-300">
+                            <i data-lucide="inbox" class="w-8 h-8 mb-2"></i>
+                            <p class="text-xs font-medium">Nenhum orçamento</p>
+                        </div>`;
+                }
+
+                const header = col.parentElement.querySelector('.col-count');
+                if (header) header.textContent = count;
             });
 
             lucide.createIcons();
         }
 
+        // --- Drag and Drop ---
         function setupDragAndDrop() {
-            const columns = document.querySelectorAll('.kanban-col');
-            columns.forEach(col => {
+            document.querySelectorAll('.kanban-col').forEach(col => {
                 new Sortable(col, {
                     group: 'kanban',
                     animation: 150,
                     ghostClass: 'ghost-card',
+                    dragClass: 'card-dragging',
                     onEnd: function (evt) {
-                        const itemEl = evt.item;
-                        const newStatus = evt.to.getAttribute('data-status');
-                        const vehicleId = itemEl.getAttribute('data-id');
+                        // Se a coluna estava com empty state, re-render
+                        const emptyMsg = evt.to.querySelector('.flex.flex-col.items-center');
+                        if (emptyMsg) emptyMsg.remove();
 
+                        const newStatus = evt.to.getAttribute('data-status');
+                        const vehicleId = evt.item.getAttribute('data-id');
                         updateVehicleStatus(vehicleId, newStatus);
                     }
                 });
@@ -405,148 +499,161 @@
         async function updateVehicleStatus(id, newStatus) {
             const item = orcamentos.find(v => v.id == id);
             if (item) {
-                // Atualiza na view para feedback imediato
                 item.status = newStatus;
                 updateStats();
-
-                // Envia para o Backend via PATCH
                 try {
-                    await fetch(`/api/orcamentos/${id}/`, {
+                    const res = await fetch(`/api/orcamentos/${id}/`, {
                         method: 'PATCH',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ status: newStatus })
                     });
-                } catch (error) {
-                    console.error("Erro ao atualizar status", error);
-                    // Em caso de erro, idealmente deveria reverter o drag, 
-                    // mas para manter simples vamos apenas recarregar a tela
+                    if (!res.ok) throw new Error();
+                } catch {
+                    showToast('Erro ao mover o card. Recarregando...', 'error');
                     fetchOrcamentos();
                 }
             }
         }
 
+        // --- Stats ---
         function updateStats() {
-            document.getElementById('statTotal').innerText = orcamentos.length;
-            document.getElementById('statCritical').innerText = orcamentos.filter(v => v.status === 'oficina').length;
+            document.getElementById('statTotal').textContent = orcamentos.length;
+            document.getElementById('statCritical').textContent = orcamentos.filter(v => v.status === 'oficina').length;
 
-            // Calcular Economia Total apenas dos finalizados (ou todos que tem orcamentoFinal preenchido)
             let economiaTotal = 0;
             orcamentos.forEach(item => {
-                const orig = parseFloat(item.valor_original) || 0;
-                const final = parseFloat(item.valor_final) || 0;
-                if (final > 0) {
-                    economiaTotal += (orig - final);
-                }
+                const orig  = parseFloat(item.valor_original) || 0;
+                const final = parseFloat(item.valor_final)    || 0;
+                if (final > 0) economiaTotal += (orig - final);
             });
 
-            const statEconomyEl = document.getElementById('statEconomy');
-            statEconomyEl.innerText = formatCurrency(economiaTotal);
-
-            if (economiaTotal > 0) {
-                statEconomyEl.className = 'text-emerald-600 font-bold';
-            } else if (economiaTotal < 0) {
-                statEconomyEl.className = 'text-rose-600 font-bold';
-            } else {
-                statEconomyEl.className = 'text-gray-600 font-bold';
-            }
+            const el = document.getElementById('statEconomy');
+            el.textContent = formatCurrency(economiaTotal);
+            el.className = economiaTotal > 0 ? 'text-emerald-600 font-bold'
+                         : economiaTotal < 0 ? 'text-rose-600 font-bold'
+                         : 'text-gray-600 font-bold';
         }
 
-        // --- Persistência (Removida a função de localStorage pura) ---
-        // (Serão usadas fetch api direto no save/delete)
-
-        // --- Modal Logic ---
+        // --- Modal ---
         function openModal(vehicleId = null) {
-            const form = document.getElementById('vehicleForm');
-            const modal = document.getElementById('vehicleModal');
+            const form      = document.getElementById('vehicleForm');
             const btnDelete = document.getElementById('btnDelete');
-
             form.reset();
+            resetSubmitButton();
 
             if (vehicleId) {
                 const item = orcamentos.find(v => v.id === vehicleId);
-                document.getElementById('vehicleId').value = item.id;
-                document.getElementById('placa').value = item.placa;
-                document.getElementById('modelo').value = item.modelo;
-                document.getElementById('filial').value = item.filial;
-                document.getElementById('fornecedor').value = item.fornecedor || '';
-                document.getElementById('servico').value = item.servico;
+                if (!item) return;
+                document.getElementById('vehicleId').value        = item.id;
+                document.getElementById('placa').value            = item.placa;
+                document.getElementById('modelo').value           = item.modelo;
+                document.getElementById('filial').value           = item.filial;
+                document.getElementById('fornecedor').value       = item.fornecedor || '';
+                document.getElementById('servico').value          = item.servico;
                 document.getElementById('orcamentoOriginal').value = item.valor_original;
-                document.getElementById('orcamentoFinal').value = item.valor_final || ''; // Permite vazio
-
-                document.getElementById('modalTitle').innerText = 'Editar Orçamento';
+                document.getElementById('orcamentoFinal').value   = item.valor_final || '';
+                document.getElementById('statusSelect').value     = item.status;
+                document.getElementById('modalTitle').textContent = 'Editar Orçamento';
                 btnDelete.classList.remove('hidden');
+                btnDelete.classList.add('flex');
             } else {
-                document.getElementById('vehicleId').value = '';
-                document.getElementById('modalTitle').innerText = 'Novo Orçamento';
+                document.getElementById('vehicleId').value        = '';
+                document.getElementById('statusSelect').value     = 'pendente';
+                document.getElementById('modalTitle').textContent = 'Novo Orçamento';
                 btnDelete.classList.add('hidden');
+                btnDelete.classList.remove('flex');
             }
 
-            modal.classList.remove('hidden');
+            document.getElementById('vehicleModal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('placa').focus(), 50);
         }
 
         function closeModal() {
             document.getElementById('vehicleModal').classList.add('hidden');
         }
 
+        // --- Submit ---
         async function handleFormSubmit(e) {
             e.preventDefault();
-
             const id = document.getElementById('vehicleId').value;
+
             const data = {
-                placa: document.getElementById('placa').value.toUpperCase(),
-                modelo: document.getElementById('modelo').value.toUpperCase(),
-                filial: document.getElementById('filial').value.toUpperCase(),
-                fornecedor: document.getElementById('fornecedor').value,
-                servico: document.getElementById('servico').value.toUpperCase(),
-                valor_original: document.getElementById('orcamentoOriginal').value ? parseFloat(document.getElementById('orcamentoOriginal').value) : null,
-                valor_final: document.getElementById('orcamentoFinal').value ? parseFloat(document.getElementById('orcamentoFinal').value) : null,
+                placa:           document.getElementById('placa').value.toUpperCase(),
+                modelo:          document.getElementById('modelo').value.toUpperCase(),
+                filial:          document.getElementById('filial').value.toUpperCase(),
+                fornecedor:      document.getElementById('fornecedor').value,
+                servico:         document.getElementById('servico').value.toUpperCase(),
+                valor_original:  document.getElementById('orcamentoOriginal').value ? parseFloat(document.getElementById('orcamentoOriginal').value) : null,
+                valor_final:     document.getElementById('orcamentoFinal').value    ? parseFloat(document.getElementById('orcamentoFinal').value)    : null,
+                status:          document.getElementById('statusSelect').value,
             };
 
+            setSubmitLoading(true);
             try {
-                if (id) {
-                    // Atualizar Existente (PATCH)
-                    await fetch(`/api/orcamentos/${id}/`, {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(data)
-                    });
-                } else {
-                    // Criar Novo (POST)
-                    await fetch('/api/orcamentos/', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(data)
-                    });
-                }
+                const url    = id ? `/api/orcamentos/${id}/` : '/api/orcamentos/';
+                const method = id ? 'PATCH' : 'POST';
+                const res = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 closeModal();
-                fetchOrcamentos(); // Recarrega os dados completos do servidor
+                await fetchOrcamentos();
+                showToast(id ? 'Orçamento atualizado!' : 'Orçamento criado!', 'success');
             } catch (error) {
-                console.error("Erro ao salvar", error);
-                alert("Ocorreu um erro ao salvar o orçamento.");
+                console.error("Erro ao salvar:", error);
+                showToast('Erro ao salvar o orçamento.', 'error');
+            } finally {
+                setSubmitLoading(false);
             }
+        }
+
+        function setSubmitLoading(loading) {
+            const btn  = document.getElementById('btnSubmit');
+            const icon = document.getElementById('btnSubmitIcon');
+            const text = document.getElementById('btnSubmitText');
+            btn.disabled  = loading;
+            icon.setAttribute('data-lucide', loading ? 'loader' : 'save');
+            text.textContent = loading ? 'Salvando...' : 'Salvar';
+            if (loading) icon.classList.add('spin'); else icon.classList.remove('spin');
+            lucide.createIcons({ nodes: [icon] });
+        }
+
+        function resetSubmitButton() {
+            setSubmitLoading(false);
+        }
+
+        // --- Confirm Delete Modal ---
+        function confirmDelete() {
+            closeModal();
+            document.getElementById('confirmModal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirmModal').classList.add('hidden');
         }
 
         async function deleteVehicle() {
             const id = document.getElementById('vehicleId').value;
-            if (confirm('Tem certeza que deseja remover este registro do quadro?')) {
-                try {
-                    await fetch(`/api/orcamentos/${id}/`, { method: 'DELETE' });
-                    closeModal();
-                    fetchOrcamentos();
-                } catch (error) {
-                    console.error("Erro ao apagar", error);
-                    alert("Ocorreu um erro ao apagar o orçamento.");
-                }
+            closeConfirmModal();
+            try {
+                const res = await fetch(`/api/orcamentos/${id}/`, { method: 'DELETE' });
+                if (res.status !== 204 && !res.ok) throw new Error();
+                await fetchOrcamentos();
+                showToast('Orçamento removido.', 'info');
+            } catch {
+                showToast('Erro ao remover o orçamento.', 'error');
             }
         }
 
-        // Close modal on click outside
-        window.onclick = function (event) {
-            const modal = document.getElementById('vehicleModal');
-            if (event.target == modal) {
-                closeModal();
-            }
-        }
+        // Fechar modal ao clicar fora
+        window.addEventListener('click', function (event) {
+            const vehicleModal  = document.getElementById('vehicleModal');
+            const confirmModal  = document.getElementById('confirmModal');
+            if (event.target === vehicleModal)  closeModal();
+            if (event.target === confirmModal)  closeConfirmModal();
+        });
     </script>
 </body>
 

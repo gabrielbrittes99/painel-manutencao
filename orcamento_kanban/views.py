@@ -1,6 +1,6 @@
 import json
 from django.shortcuts import render
-from django.http import JsonResponse
+from django.http import JsonResponse, HttpResponse
 from django.views.decorators.http import require_http_methods
 from .models import Orcamento
 
@@ -22,7 +22,8 @@ def api_orcamentos(request):
             "valor_original": str(o.valor_original),
             "valor_final": str(o.valor_final) if o.valor_final is not None else "",
             "status": o.status,
-            "economia": float(o.economia)
+            "economia": float(o.economia),
+            "data_criacao": o.data_criacao.isoformat(),
         } for o in orcamentos]
         return JsonResponse(data, safe=False)
         
@@ -66,4 +67,4 @@ def api_orcamento_detalhe(request, orcamento_id):
             
     elif request.method == "DELETE":
         orcamento.delete()
-        return JsonResponse({"status": "deleted"}, status=204)
+        return HttpResponse(status=204)
